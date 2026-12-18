@@ -13,8 +13,10 @@ android {
     defaultConfig {
         applicationId "br.com.chila.petdaalice"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // No GitHub Actions, cada build ganha um número maior, para instalar por cima da versão anterior.
+        def runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+        versionCode runNumber
+        versionName "0.1.${runNumber}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,7 +24,20 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Chave fixa: toda versão sai com a mesma assinatura, então a atualização instala
+    // por cima sem apagar o pet. Na versão final ela sai do repositório e vai para um segredo.
+    signingConfigs {
+        debug {
+            storeFile file('pet-dev.jks')
+            storePassword 'petdaalice'
+            keyAlias 'pet'
+            keyPassword 'petdaalice'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
