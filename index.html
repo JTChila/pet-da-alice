@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#fff4e6" />
+    <title>Pet da Alice</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main id="app">
+      <header class="topbar">
+        <input id="pet-name" class="pet-name" maxlength="20" aria-label="Nome do pet" autocomplete="off" />
+        <button id="fps" class="fps" data-level="good" aria-label="Medidor de fluidez">-- fps</button>
+      </header>
+      <div id="stage" class="stage"></div>
+      <nav class="tabs">
+        <button data-tab="montar">Montar</button>
+        <button data-tab="desenhar">Desenhar</button>
+        <button data-tab="humor">Humor</button>
+      </nav>
+      <section id="panel" class="panel"></section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
