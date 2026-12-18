@@ -192,6 +192,12 @@ export function drawEye(style: string, state: EyeState, lidColor: string): Graph
   if (state === 'feliz') {
     return g.moveTo(-12, 5).quadraticCurveTo(0, -11, 12, 5).stroke({ ...THIN, width: 5 });
   }
+  if (state === 'cansado') {
+    g.ellipse(0, 2, 11, 10).fill(INK);
+    g.arc(0, 2, 13, Math.PI, Math.PI * 2).closePath().fill(lidColor);
+    g.moveTo(-13, 2).lineTo(13, 2).stroke(THIN);
+    return g;
+  }
   switch (style) {
     case 'bolinha':
       g.circle(0, 0, 10).fill(INK);
@@ -298,4 +304,133 @@ export function drawHeart(color = 0xff5d7a): Graphics {
     .closePath()
     .fill(color)
     .stroke({ width: 2.5, color: INK });
+}
+
+// ---------- Ovo, cocô, efeitos ----------
+
+export function drawEgg(detail: string): Graphics {
+  const g = new Graphics();
+  g.moveTo(0, -95)
+    .bezierCurveTo(52, -95, 78, -10, 70, 30)
+    .bezierCurveTo(62, 78, -62, 78, -70, 30)
+    .bezierCurveTo(-78, -10, -52, -95, 0, -95)
+    .closePath()
+    .fill(0xfffaf0)
+    .stroke(OUTLINE);
+  g.circle(-28, -30, 12).fill(detail);
+  g.circle(22, 5, 16).fill(detail);
+  g.circle(-12, 40, 9).fill(detail);
+  g.circle(36, -48, 8).fill(detail);
+  return g;
+}
+
+export function drawCrack(): Graphics {
+  return new Graphics()
+    .moveTo(-40, -20)
+    .lineTo(-22, -32)
+    .lineTo(-8, -16)
+    .lineTo(8, -34)
+    .lineTo(24, -18)
+    .lineTo(40, -30)
+    .stroke({ width: 4, color: INK, join: 'round' });
+}
+
+export function drawPoop(): Graphics {
+  const g = new Graphics();
+  const brown = 0x8b5a2b;
+  g.ellipse(0, 0, 22, 10).fill(brown).stroke({ width: 3, color: INK });
+  g.ellipse(0, -10, 16, 9).fill(brown).stroke({ width: 3, color: INK });
+  g.ellipse(0, -19, 9, 7).fill(brown).stroke({ width: 3, color: INK });
+  return g;
+}
+
+export function drawStink(): Graphics {
+  const g = new Graphics();
+  for (const x of [-10, 4, 18]) {
+    g.moveTo(x, 0).bezierCurveTo(x - 8, -10, x + 8, -18, x, -28).stroke({ width: 3, color: 0x7f9b4a, cap: 'round' });
+  }
+  return g;
+}
+
+export function drawSweat(): Graphics {
+  return new Graphics()
+    .moveTo(0, -12)
+    .bezierCurveTo(8, 0, 8, 8, 0, 8)
+    .bezierCurveTo(-8, 8, -8, 0, 0, -12)
+    .closePath()
+    .fill(0x8fd3ff)
+    .stroke({ width: 2.5, color: INK });
+}
+
+export function drawBubble(): Graphics {
+  return new Graphics().circle(0, 0, 9).fill({ color: 0xffffff, alpha: 0.85 }).stroke({ width: 2, color: 0x7fb8f0 });
+}
+
+export function drawBandage(): Graphics {
+  const g = new Graphics();
+  g.roundRect(-20, -7, 40, 14, 7).fill(0xf3d2a8).stroke({ width: 3, color: INK });
+  g.rect(-6, -7, 12, 14).fill(0xe9bd8a);
+  return g;
+}
+
+// ---------- Acessórios ----------
+
+/** Acessórios de cabeça: origem no topo da cabeça. */
+export function drawHeadAccessory(id: string): Graphics {
+  const g = new Graphics();
+  switch (id) {
+    case 'laco':
+      g.poly([0, 0, -34, -18, -34, 18]).fill(0xff5d7a).stroke(OUTLINE);
+      g.poly([0, 0, 34, -18, 34, 18]).fill(0xff5d7a).stroke(OUTLINE);
+      g.circle(0, 0, 9).fill(0xff8fa3).stroke(THIN);
+      g.position.set(40, 6);
+      g.rotation = 0.3;
+      return g;
+    case 'chapeu':
+      g.poly([-30, 6, 0, -70, 30, 6]).fill(0x7fb8f0).stroke(OUTLINE);
+      g.circle(-8, -24, 5).fill(0xffd86b);
+      g.circle(9, -6, 5).fill(0xff5d7a);
+      g.circle(0, -72, 9).fill(0xffd86b).stroke(THIN);
+      return g;
+    case 'bone':
+      g.moveTo(-58, 8).bezierCurveTo(-58, -50, 58, -50, 58, 8).closePath().fill(0xc8453a).stroke(OUTLINE);
+      g.roundRect(30, -2, 54, 14, 7).fill(0xc8453a).stroke(OUTLINE);
+      g.circle(0, -36, 5).fill(INK);
+      return g;
+    case 'coroa':
+      g.poly([-34, 8, -38, -32, -18, -12, 0, -40, 18, -12, 38, -32, 34, 8]).fill(0xffd86b).stroke(OUTLINE);
+      g.circle(0, -8, 6).fill(0xff5d7a);
+      g.circle(-20, -4, 4).fill(0x7fb8f0);
+      g.circle(20, -4, 4).fill(0x8fd18b);
+      return g;
+    default:
+      return g;
+  }
+}
+
+/** Acessórios de rosto: origem entre os olhos; `eyeGap` é a distância do centro a cada olho. */
+export function drawFaceAccessory(id: string, eyeGap: number): Graphics {
+  const g = new Graphics();
+  const dark = id === 'oculos-sol';
+  for (const side of [-1, 1]) {
+    g.circle(side * eyeGap, 0, 21).fill(dark ? { color: INK, alpha: 0.85 } : { color: 0xffffff, alpha: 0.25 }).stroke(OUTLINE);
+  }
+  g.moveTo(-eyeGap + 21, -4).quadraticCurveTo(0, -12, eyeGap - 21, -4).stroke(OUTLINE);
+  if (dark) g.moveTo(-eyeGap - 8, -8).lineTo(-eyeGap + 4, -14).stroke({ width: 3, color: 0xffffff });
+  return g;
+}
+
+/** Acessórios de pescoço: origem na junção da cabeça com o corpo. */
+export function drawNeckAccessory(id: string): Graphics {
+  const g = new Graphics();
+  if (id === 'gravata') {
+    g.poly([0, 0, -22, -12, -22, 12]).fill(0x7fb8f0).stroke(OUTLINE);
+    g.poly([0, 0, 22, -12, 22, 12]).fill(0x7fb8f0).stroke(OUTLINE);
+    g.circle(0, 0, 7).fill(0x5d9be0).stroke(THIN);
+  } else if (id === 'cachecol') {
+    g.roundRect(-62, -12, 124, 24, 12).fill(0xc8453a).stroke(OUTLINE);
+    g.roundRect(20, 4, 20, 46, 8).fill(0xc8453a).stroke(OUTLINE);
+    for (const x of [-40, -10, 20, 50]) g.moveTo(x, -12).lineTo(x - 6, 12).stroke({ width: 3, color: 0xffffff, alpha: 0.6 });
+  }
+  return g;
 }

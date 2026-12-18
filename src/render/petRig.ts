@@ -6,21 +6,33 @@ import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import type { Category } from '../domain/catalog';
 import { NONE, isCustomPartId } from '../domain/catalog';
 import type { PetAppearance } from '../domain/appearance';
+import type { Stage } from '../domain/pet';
+import type { AccessorySlot } from '../domain/shop';
 import { expressionFor, isBlinking, type EyeState, type Mood, type MouthState } from '../domain/mood';
 import {
   BODY_SIZE,
   HEAD_SIZE,
   INK,
+  drawBandage,
   drawBody,
   drawBodyOutline,
+  drawBubble,
+  drawCrack,
   drawEar,
+  drawEgg,
   drawEye,
+  drawFaceAccessory,
   drawFoot,
   drawHead,
+  drawHeadAccessory,
   drawHeart,
   drawHorns,
   drawMouth,
+  drawNeckAccessory,
   drawPattern,
+  drawPoop,
+  drawStink,
+  drawSweat,
   drawTail,
   drawWing,
   traceBody,
@@ -35,14 +47,22 @@ interface Floating {
   readonly maxLife: number;
 }
 
+export type Reaction = 'feliz' | 'comer' | 'banho' | 'nao' | 'chocar';
+
 const JUMP_DURATION = 0.55;
 const JUMP_HEIGHT = 60;
+const STAGE_SCALE: Readonly<Record<Stage, number>> = { ovo: 1, bebe: 0.72, crianca: 0.86, adulto: 1 };
 
 export class PetRig {
   readonly view = new Container();
 
   private readonly shadow = new Graphics();
+  private readonly poopLayer = new Container();
+  private readonly egg = new Container();
+  private readonly crack = drawCrack();
+  private readonly growth = new Container();
   private readonly pet = new Container();
+  private readonly overlay = new Container();
   private readonly effects = new Container();
 
   private bodyGroup = new Container();
@@ -52,34 +72,109 @@ export class PetRig {
   private ears: Container[] = [];
   private eyes: Container[] = [];
   private mouth = new Container();
+  private stink: Graphics | null = null;
+  private sickMarks: Container | null = null;
 
   private appearance: PetAppearance | null = null;
   private headBaseY = 0;
   private bodyRy = 78;
+  private bodyRx = 85;
 
   private time = 0;
   private mood: Mood = 'feliz';
+  private stage: Stage = 'adulto';
+  private fled = false;
+  private eggProgress = 0;
   private eyeKey = '';
   private mouthKey = '';
   private jumpProgress = -1;
+  private chompTimer = 0;
+  private shakeTimer = 0;
   private nextZ = 0;
   private readonly floating: Floating[] = [];
 
+  onTap: (() => void) | null = null;
+
   constructor() {
     this.shadow.ellipse(0, 0, 90, 16).fill({ color: INK, alpha: 0.12 });
-    this.view.addChild(this.shadow, this.pet, this.effects);
-    this.pet.eventMode = 'static';
-    this.pet.cursor = 'pointer';
-    this.pet.on('pointertap', () => this.jump());
+    this.growth.addChild(this.pet, this.overlay);
+    this.view.addChild(this.shadow, this.poopLayer, this.egg, this.growth, this.effects);
+    for (const target of [this.pet, this.egg]) {
+      target.eventMode = 'static';
+      target.cursor = 'pointer';
+      target.on('pointertap', () => this.onTap?.());
+    }
   }
 
   setMood(mood: Mood): void {
     this.mood = mood;
   }
 
-  rebuild(appearance: PetAppearance, customTextures: ReadonlyMap<string, Texture>): void {
+  setStage(stage: Stage, eggProgress = 0): void {
+    this.stage = stage;
+    this.eggProgress = eggProgress;
+    this.egg.visible = stage === 'ovo' && !this.fled;
+    this.growth.visible = stage !== 'ovo' && !this.fled;
+    this.growth.scale.set(STAGE_SCALE[stage]);
+    this.growth.y = (1 - STAGE_SCALE[stage]) * this.bodyRy;
+  }
+
+  setFled(fled: boolean): void {
+    this.fled = fled;
+    this.shadow.visible = !fled;
+    this.setStage(this.stage, this.eggProgress);
+  }
+
+  setPoops(count: number): void {
+    if (this.poopLayer.children.length === count) return;
+    for (const child of this.poopLayer.removeChildren()) child.destroy();
+    const spots = [
+      [-this.bodyRx - 60, 0],
+      [this.bodyRx + 60, 4],
+      [-this.bodyRx - 110, 8],
+      [this.bodyRx + 110, -2],
+    ] as const;
+    for (let i = 0; i < count; i++) {
+      const spot = spots[i];
+      if (!spot) break;
+      const poop = drawPoop();
+      poop.position.set(spot[0], this.bodyRy + 6 + spot[1]);
+      this.poopLayer.addChild(poop);
+    }
+  }
+
+  react(kind: Reaction): void {
+    switch (kind) {
+      case 'feliz':
+      case 'chocar':
+        this.jump(true);
+        break;
+      case 'comer':
+        this.chompTimer = 1.1;
+        break;
+      case 'banho':
+        for (let i = 0; i < 10; i++) {
+          const bubble = drawBubble();
+          bubble.position.set((Math.random() - 0.5) * 180, this.bodyRy - Math.random() * 120);
+          this.spawn(bubble, (Math.random() - 0.5) * 30, -60 - Math.random() * 60, 1.4 + Math.random());
+        }
+        break;
+      case 'nao':
+        this.shakeTimer = 0.5;
+        break;
+    }
+  }
+
+  rebuild(
+    appearance: PetAppearance,
+    customTextures: ReadonlyMap<string, Texture>,
+    equipped: Partial<Readonly<Record<AccessorySlot, string>>> = {},
+  ): void {
     this.appearance = appearance;
     for (const child of this.pet.removeChildren()) child.destroy({ children: true });
+    for (const child of this.egg.removeChildren()) {
+      if (child !== this.crack) child.destroy();
+    }
     this.eyeKey = '';
     this.mouthKey = '';
 
@@ -87,6 +182,12 @@ export class PetRig {
     const body = BODY_SIZE[parts.body] ?? BODY_SIZE.redondo!;
     const head = HEAD_SIZE[parts.head] ?? HEAD_SIZE.redonda!;
     this.bodyRy = body.ry;
+    this.bodyRx = body.rx;
+
+    const eggArt = drawEgg(detailColor);
+    eggArt.y = body.ry - 70;
+    this.crack.y = body.ry - 70;
+    this.egg.addChild(eggArt, this.crack);
 
     const custom = (category: Category): Sprite | null => {
       const id = parts[category];
@@ -168,9 +269,10 @@ export class PetRig {
     this.headGroup.addChild(drawHead(parts.head, bodyColor));
 
     this.eyes = [];
+    const eyeGap = head.rx * 0.36;
     for (const side of [-1, 1] as const) {
       const eye = new Container();
-      eye.position.set(side * head.rx * 0.36, -head.ry * 0.08);
+      eye.position.set(side * eyeGap, -head.ry * 0.08);
       eye.scale.x = -side;
       this.headGroup.addChild(eye);
       this.eyes.push(eye);
@@ -179,16 +281,51 @@ export class PetRig {
     this.mouth.y = head.ry * 0.4;
     this.headGroup.addChild(this.mouth);
 
+    // Acessórios comprados na loja.
+    if (equipped.pescoco) {
+      const neck = drawNeckAccessory(equipped.pescoco);
+      neck.y = -body.ry + 6;
+      this.pet.addChild(neck);
+    }
+    if (equipped.rosto) {
+      const face = drawFaceAccessory(equipped.rosto, eyeGap);
+      face.y = -head.ry * 0.08;
+      this.headGroup.addChild(face);
+    }
+    if (equipped.cabeca) {
+      const hat = drawHeadAccessory(equipped.cabeca);
+      hat.y += -head.ry * 0.82;
+      this.headGroup.addChild(hat);
+    }
+
+    this.sickMarks = new Container();
+    const bandage = drawBandage();
+    bandage.position.set(-head.rx * 0.45, -head.ry * 0.55);
+    bandage.rotation = -0.5;
+    const sweat = drawSweat();
+    sweat.position.set(head.rx * 0.75, -head.ry * 0.35);
+    this.sickMarks.addChild(bandage, sweat);
+    this.headGroup.addChild(this.sickMarks);
+
     this.pet.addChild(this.headGroup);
+
+    this.stink = drawStink();
+    this.stink.position.set(body.rx * 0.55, -body.ry * 0.2);
+    this.pet.addChild(this.stink);
+
     this.shadow.y = body.ry + 10;
     this.pet.hitArea = {
       contains: (x: number, y: number) => x * x + (y + body.ry * 0.5) ** 2 < (body.rx + head.ry * 1.6) ** 2,
     };
+    this.egg.hitArea = { contains: (x: number, y: number) => x * x + (y - (body.ry - 70)) ** 2 < 100 ** 2 };
+    this.setPoops(this.poopLayer.children.length);
+    this.setStage(this.stage, this.eggProgress);
   }
 
-  jump(): void {
-    if (this.jumpProgress >= 0 || this.mood === 'sono') return;
+  private jump(hearts: boolean): void {
+    if (this.jumpProgress >= 0) return;
     this.jumpProgress = 0;
+    if (!hearts) return;
     for (let i = 0; i < 4; i++) {
       const heart = drawHeart();
       heart.position.set((Math.random() - 0.5) * 80, -this.bodyRy - 60);
@@ -203,11 +340,21 @@ export class PetRig {
     const t = this.time;
     const energy = expression.energy;
 
+    if (this.stage === 'ovo') {
+      // Ovo balança mais forte perto de chocar e ganha uma rachadura.
+      const intensity = 0.04 + this.eggProgress * 0.18;
+      const wobble = Math.sin(t * (4 + this.eggProgress * 10)) * intensity * (t % 2 < 1 ? 1 : 0.3);
+      this.egg.rotation = wobble;
+      this.crack.visible = this.eggProgress > 0.5;
+      this.updateEffects(deltaSeconds);
+      return;
+    }
+
     // Respiração
     const breath = Math.sin((t * Math.PI * 2) / 2.6);
     this.bodyGroup.scale.set(1 - 0.015 * breath, 1 + 0.03 * breath);
 
-    // Pulo (toque) e pulinho espontâneo quando feliz
+    // Pulo e pulinho espontâneo quando feliz
     let lift = 0;
     let squash = 0;
     if (this.jumpProgress >= 0) {
@@ -224,20 +371,22 @@ export class PetRig {
     }
     this.pet.y = -lift;
     this.pet.scale.set(1 + squash, 1 - squash);
-    const shadowScale = 1 - Math.min(lift / (JUMP_HEIGHT * 2.2), 0.45);
-    this.shadow.scale.set(shadowScale);
+    this.shadow.scale.set(1 - Math.min(lift / (JUMP_HEIGHT * 2.2), 0.45));
 
     // Cabeça
-    const shake = this.mood === 'bravo' && t % 2.4 < 0.4 ? Math.sin(t * 40) * 0.07 : 0;
-    const sleepDroop = this.mood === 'sono' ? 0.12 : 0;
+    this.shakeTimer = Math.max(0, this.shakeTimer - deltaSeconds);
+    const angryShake = (this.mood === 'bravo' || this.mood === 'manha') && t % 2.4 < 0.4 ? Math.sin(t * 40) * 0.07 : 0;
+    const noShake = this.shakeTimer > 0 ? Math.sin(this.shakeTimer * 45) * 0.12 : 0;
+    const droop = this.mood === 'sono' || this.mood === 'doente' ? 0.12 : this.mood === 'triste' ? 0.06 : 0;
     this.headGroup.y = this.headBaseY + 3 * breath + (this.mood === 'sono' ? 8 : 0);
-    this.headGroup.rotation = 0.045 * Math.sin(t * 0.9) + shake + sleepDroop;
+    this.headGroup.rotation = 0.045 * Math.sin(t * 0.9) + angryShake + noShake + droop;
 
     // Orelhas, rabo e asas
     const twitch = t % 4.3 < 0.2 ? Math.sin(t * 50) * 0.12 : 0;
+    const earDroop = this.mood === 'triste' || this.mood === 'doente' ? 0.35 : 0;
     this.ears.forEach((ear, index) => {
       const side = index === 0 ? -1 : 1;
-      ear.rotation = side * (0.22 + 0.07 * Math.sin(t * 1.7 + index)) + (index === 1 ? twitch : 0);
+      ear.rotation = side * (0.22 + earDroop + 0.07 * Math.sin(t * 1.7 + index)) + (index === 1 ? twitch : 0);
     });
     if (this.tail) this.tail.rotation = 0.28 * Math.sin(t * 2.3 * energy);
     this.wings.forEach((wing, index) => {
@@ -245,7 +394,19 @@ export class PetRig {
       wing.rotation = side * (-0.2 * Math.sin(t * 4.2 * energy) - 0.05);
     });
 
-    this.renderFace(expression.eyes, expression.mouth, t);
+    if (this.stink) {
+      this.stink.visible = this.mood === 'sujo';
+      this.stink.alpha = 0.6 + 0.4 * Math.sin(t * 3);
+      this.stink.y = -this.bodyRy * 0.2 - ((t * 20) % 12);
+    }
+    if (this.sickMarks) this.sickMarks.visible = this.mood === 'doente';
+
+    this.chompTimer = Math.max(0, this.chompTimer - deltaSeconds);
+    const chewing = this.chompTimer > 0;
+    const mouth: MouthState = chewing ? (Math.floor(this.chompTimer * 8) % 2 === 0 ? 'aberta' : 'neutra') : expression.mouth;
+    const eyes: EyeState = chewing ? 'feliz' : expression.eyes;
+
+    this.renderFace(eyes, mouth, t);
     this.updateEffects(deltaSeconds);
   }
 
@@ -276,16 +437,16 @@ export class PetRig {
   }
 
   private updateEffects(deltaSeconds: number): void {
-    if (this.mood === 'sono') {
+    if (this.mood === 'sono' && this.stage !== 'ovo' && !this.fled) {
       this.nextZ -= deltaSeconds;
       if (this.nextZ <= 0) {
         this.nextZ = 1.1;
         const z = new Text({
           text: 'z',
-          style: { fontFamily: 'Fredoka, Nunito, sans-serif', fontSize: 34, fontWeight: '700', fill: INK },
+          style: { fontFamily: 'system-ui, sans-serif', fontSize: 34, fontWeight: '700', fill: INK },
         });
         z.anchor.set(0.5);
-        z.position.set(60, this.headBaseY - 60);
+        z.position.set(60, this.headBaseY * this.growth.scale.y - 60);
         this.spawn(z, 22, -38, 2.2);
       }
     }

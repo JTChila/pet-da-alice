@@ -10,17 +10,28 @@
   <body>
     <main id="app">
       <header class="topbar">
-        <input id="pet-name" class="pet-name" maxlength="20" aria-label="Nome do pet" autocomplete="off" />
-        <button id="fps" class="fps" data-level="good" aria-label="Medidor de fluidez">-- fps</button>
+        <div class="title-group">
+          <input id="pet-name" class="pet-name" maxlength="20" aria-label="Nome do pet" autocomplete="off" />
+          <span id="stage-chip" class="stage-chip"></span>
+        </div>
+        <span id="coins" class="coins">🪙 0</span>
+        <button id="fps" class="fps hidden" data-level="good" aria-label="Medidor de fluidez">-- fps</button>
+        <button id="parents" class="icon-button" aria-label="Área dos pais">⚙️</button>
       </header>
-      <div id="stage" class="stage"></div>
+      <div id="stats" class="stats"></div>
+      <div id="stage" class="stage">
+        <div id="bubble" class="bubble hidden"></div>
+        <button id="exit-game" class="exit-game hidden">Sair do jogo</button>
+      </div>
       <nav class="tabs">
+        <button data-tab="cuidar">Cuidar</button>
         <button data-tab="montar">Montar</button>
-        <button data-tab="desenhar">Desenhar</button>
-        <button data-tab="humor">Humor</button>
+        <button data-tab="loja">Loja</button>
+        <button data-tab="dia">Meu dia</button>
       </nav>
       <section id="panel" class="panel"></section>
     </main>
+    <div id="modal" class="modal hidden"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,10 +1,11 @@
-// Humor do pet e a expressão que ele produz. Na prova de conceito o humor é
-// escolhido manualmente; no jogo ele virá dos indicadores (fome, energia...).
+// Humor do pet, derivado do estado, e a expressão que ele produz no rosto.
 
-export const MOODS = ['feliz', 'fome', 'sono', 'bravo'] as const;
+import { isAsleep, type PetState, type TimeContext } from './pet';
+
+export const MOODS = ['feliz', 'fome', 'sono', 'bravo', 'doente', 'sujo', 'cansado', 'triste', 'manha'] as const;
 export type Mood = (typeof MOODS)[number];
 
-export type EyeState = 'aberto' | 'fechado' | 'feliz' | 'bravo';
+export type EyeState = 'aberto' | 'fechado' | 'feliz' | 'bravo' | 'cansado';
 export type MouthState = 'sorriso' | 'aberta' | 'triste' | 'neutra';
 
 export interface Expression {
@@ -19,7 +20,27 @@ export const MOOD_LABELS: Readonly<Record<Mood, string>> = {
   fome: 'Com fome',
   sono: 'Dormindo',
   bravo: 'Bravo',
+  doente: 'Doente',
+  sujo: 'Sujinho',
+  cansado: 'Cansado',
+  triste: 'Triste',
+  manha: 'Fazendo manha',
 };
+
+/** Ordem de prioridade: o que mais precisa de atenção aparece primeiro. */
+export function deriveMood(pet: PetState, now: number, ctx: TimeContext): Mood {
+  if (pet.hatchedAt === null || pet.fledAt !== null) return 'feliz';
+  if (isAsleep(pet, now, ctx)) return 'sono';
+  if (pet.sick) return 'doente';
+  if (pet.angryUntil !== null && now < pet.angryUntil) return 'bravo';
+  if (pet.misbehavingUntil !== null && now < pet.misbehavingUntil) return 'manha';
+  const s = pet.stats;
+  if (s.hunger < 30) return 'fome';
+  if (s.hygiene < 30 || pet.poops >= 2) return 'sujo';
+  if (s.energy < 20) return 'cansado';
+  if (s.happiness < 30) return 'triste';
+  return 'feliz';
+}
 
 export function expressionFor(mood: Mood): Expression {
   switch (mood) {
@@ -31,8 +52,31 @@ export function expressionFor(mood: Mood): Expression {
       return { eyes: 'fechado', mouth: 'neutra', energy: 0.35 };
     case 'bravo':
       return { eyes: 'bravo', mouth: 'triste', energy: 1.3 };
+    case 'manha':
+      return { eyes: 'bravo', mouth: 'neutra', energy: 1.1 };
+    case 'doente':
+      return { eyes: 'cansado', mouth: 'triste', energy: 0.4 };
+    case 'sujo':
+      return { eyes: 'aberto', mouth: 'neutra', energy: 0.8 };
+    case 'cansado':
+      return { eyes: 'cansado', mouth: 'neutra', energy: 0.5 };
+    case 'triste':
+      return { eyes: 'aberto', mouth: 'triste', energy: 0.6 };
   }
 }
+
+/** Fala espontânea para cada humor, para a criança entender o que o pet precisa. */
+export const MOOD_SPEECH: Readonly<Record<Mood, readonly string[]>> = {
+  feliz: ['Oi! Bora brincar?', 'Eu gosto muito de você!', 'Que dia legal!', 'Me faz um carinho?'],
+  fome: ['Tô com fome...', 'Minha barriga tá roncando!', 'Tem comida aí?'],
+  sono: ['Zzz...', 'Zzz... apaga a luz pra mim?'],
+  bravo: ['Hunf!', 'Tô bravo!'],
+  manha: ['Não quero nada!', 'Hunf! Tô de manha.'],
+  doente: ['Tô dodói...', 'Preciso de remédio...'],
+  sujo: ['Eca, tô sujinho!', 'Hora do banho?', 'Tem cocô aqui!'],
+  cansado: ['Tô cansadinho...', 'Bocejo... apaga a luz?'],
+  triste: ['Tô tristinho...', 'Brinca comigo?'],
+};
 
 /**
  * Piscar: dado o tempo em segundos, diz se o olho está fechado agora.
