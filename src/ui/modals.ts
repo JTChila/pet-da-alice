@@ -98,6 +98,8 @@ export function openInfo(title: string, text: string): void {
 export interface ParentHandlers {
   readonly settings: Settings;
   readonly soundOn: boolean;
+  readonly version: string;
+  checkUpdate(): void;
   setPin(pin: string): void;
   save(settings: Partial<Settings>, soundOn: boolean): void;
   reset(): void;
@@ -206,7 +208,15 @@ function openSettings(handlers: ParentHandlers): void {
     notifications.row,
     sound.row,
     testMode.row,
-    el('p', 'panel-text muted', 'Nenhum dado sai do celular. O jogo não usa internet, anúncios nem compras.'),
+    el(
+      'p',
+      'panel-text muted',
+      'Nenhum dado do jogo sai do celular. A internet só é usada para ver se existe versão nova. Sem anúncios e sem compras.',
+    ),
+    button(`Versão ${handlers.version} · procurar atualização`, () => {
+      close();
+      handlers.checkUpdate();
+    }, 'ghost'),
     button('Salvar', () => {
       handlers.save(
         {

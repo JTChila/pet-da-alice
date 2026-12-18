@@ -130,3 +130,18 @@ describe('jogo', () => {
     expect(deserializeGame('{lixo', T0, 1).version).toBe(2);
   });
 });
+
+import { buildFromTag, isNewer } from '../src/domain/version';
+
+describe('versão', () => {
+  it('lê o número do build da tag', () => {
+    expect(buildFromTag('v0.1.7')).toBe(7);
+    expect(buildFromTag('qualquer')).toBeNull();
+  });
+
+  it('só oferece atualização para build maior e fora do desenvolvimento', () => {
+    expect(isNewer('v0.1.5', 4)).toBe(true);
+    expect(isNewer('v0.1.4', 4)).toBe(false);
+    expect(isNewer('v0.1.9', 0)).toBe(false);
+  });
+});

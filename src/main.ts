@@ -28,6 +28,8 @@ import { planReminders } from './domain/reminders';
 import { LocalSaveStore } from './adapters/saveStore';
 import { Notifier } from './adapters/notifier';
 import { Sound, type SoundName } from './adapters/sound';
+import { checkForUpdate, installUpdate } from './adapters/updater';
+import { versionLabel } from './domain/version';
 import { PetRig, type Reaction } from './render/petRig';
 import { FruitRain } from './render/fruitRain';
 import { DrawPad } from './ui/drawPad';
@@ -67,6 +69,7 @@ async function start(): Promise<void> {
   const fpsBadge = byId<HTMLButtonElement>('fps');
   const parentsButton = byId<HTMLButtonElement>('parents');
   const exitGame = byId<HTMLButtonElement>('exit-game');
+  const updateButton = byId<HTMLButtonElement>('update');
   const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tab]'));
 
   const store = new LocalSaveStore();
@@ -492,6 +495,8 @@ async function start(): Promise<void> {
     openParents({
       settings: game.settings,
       soundOn: sound.enabled,
+      version: versionLabel(__APP_BUILD__),
+      checkUpdate: () => void lookForUpdate(true),
       setPin(pin) {
         game = updateSettings(game, { pin });
         persist();
@@ -519,6 +524,40 @@ async function start(): Promise<void> {
     });
   });
 
+  // ---------- Atualização pelo app ----------
+  let lastUpdateCheck = 0;
+  let installing = false;
+  const lookForUpdate = async (manual = false) => {
+    if (!manual && Date.now() - lastUpdateCheck < 30 * MINUTE) return;
+    lastUpdateCheck = Date.now();
+    const update = await checkForUpdate(__APP_BUILD__);
+    updateButton.classList.toggle('hidden', !update);
+    if (update && manual) openInfo('Tem versão nova!', 'Toque na faixa verde, no alto da tela, para instalar.');
+    else if (!update && manual) openInfo('Tudo em dia', `Você já está na versão mais nova (${versionLabel(__APP_BUILD__)}).`);
+  };
+
+  updateButton.addEventListener('click', async () => {
+    if (installing) return;
+    installing = true;
+    updateButton.disabled = true;
+    updateButton.textContent = 'Baixando a versão nova...';
+    persist();
+    const result = await installUpdate((percent) => {
+      updateButton.textContent = `Baixando a versão nova... ${percent}%`;
+    });
+    installing = false;
+    updateButton.disabled = false;
+    updateButton.textContent = '⬇️ Tem versão nova do jogo! Toque para atualizar';
+    if (!result.ok) {
+      openInfo(
+        result.needsPermission ? 'Falta uma permissão' : 'Não deu para atualizar',
+        result.needsPermission
+          ? 'Na tela que abriu, ative "Permitir desta fonte" para o Pet da Alice. Depois volte e toque em Atualizar de novo.'
+          : `${result.message} Verifique a internet e tente de novo.`,
+      );
+    }
+  });
+
   // ---------- Ciclo de vida ----------
   const resume = () => {
     const result = resumeSession(game, now());
@@ -544,6 +583,7 @@ async function start(): Promise<void> {
     } else {
       void notifier.replace([]);
       resume();
+      void lookForUpdate();
     }
   });
 
@@ -583,6 +623,7 @@ async function start(): Promise<void> {
 
   rebuildRig();
   resume();
+  void lookForUpdate();
 }
 
 start().catch((error: unknown) => {

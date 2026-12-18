@@ -758,3 +758,21 @@ body {
   background: #c8453a;
   color: #fff;
 }
+
+.update-button {
+  margin: 8px 12px 0;
+  border: 0;
+  border-radius: 14px;
+  padding: 11px 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  background: #3e9b5a;
+  box-shadow: 0 3px 0 #2c7342;
+}
+
+.update-button:disabled {
+  animation: none;
+  opacity: 0.85;
+}
